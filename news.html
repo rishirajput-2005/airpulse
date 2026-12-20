@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Air Pollution News | AirPulse India</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="index.html" class="brand"><span>AirPulse India</span><span class="brand-badge">Live</span></a>
+      <button class="hamburger" id="hamburger-btn" aria-label="Toggle navigation menu" aria-expanded="false">☰</button>
+      <ul class="nav-links" id="nav-menu">
+        <li><a href="index.html">Top 10</a></li>
+        <li><a href="compare.html">Compare</a></li>
+        <li><a href="map.html">Map</a></li>
+        <li><a href="news.html" class="active">News</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main class="main-wrapper">
+    <header class="page-header">
+      <h1 class="page-title">Air pollution news</h1>
+      <p class="page-subtitle">Updates on air quality, policy and research in India.</p>
+    </header>
+
+    <div id="api-status-banner"></div>
+
+    <div id="loading-box" class="loading-box">
+      <div class="spinner"></div>
+      <p>Loading headlines…</p>
+    </div>
+
+    <section id="news-container" class="news-grid" style="display: none;"></section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-container">
+      <div class="footer-links">
+        <a href="index.html">Top 10</a>
+        <a href="compare.html">Compare</a>
+        <a href="map.html">Map</a>
+        <a href="news.html">News</a>
+      </div>
+      <p>© 2026 AirPulse India</p>
+    </div>
+  </footer>
+
+  <script src="cities.js"></script>
+  <script>
+    /* =========================================================
+       NEWS SETTINGS (fill these in when you add the API)
+       NEWS_API_URL: full URL that returns GNews-style JSON
+                     { articles: [{ title, description, url, publishedAt, source: { name } }] }
+                     Best: your own proxy URL (Cloudflare Worker / Netlify / Vercel)
+                     so the API key stays off the website.
+       Leave it empty to show the sample headlines below.
+       ========================================================= */
+    const NEWS_API_URL = "https://airpulse-news.singhskand08.workers.dev";
+
+    // Sample headlines shown until NEWS_API_URL is set. These are placeholders, not live news.
+    const FALLBACK_NEWS = [
+      { title: "Delhi-NCR air turns very unhealthy as winter sets in", description: "Low wind speed and falling temperatures trap pollutants near the ground across Delhi, Noida and Ghaziabad.", source: { name: "Sample" }, url: "https://cpcb.nic.in/" },
+      { title: "Drones and satellites track stubble burning in Punjab and Haryana", description: "Authorities use thermal imaging and patrols to detect post-harvest farm fires.", source: { name: "Sample" }, url: "https://pib.gov.in/" },
+      { title: "Sea breeze keeps Mumbai and Pune in the moderate band", description: "Coastal winds help disperse pollutants, though inland industrial areas still see local build-up.", source: { name: "Sample" }, url: "https://mpcb.gov.in/" },
+      { title: "National Clean Air Programme rewards cities that cut particulate matter", description: "Cities achieving large PM reductions are eligible for performance-linked funding.", source: { name: "Sample" }, url: "https://moef.gov.in/" },
+      { title: "Doctors advise indoor exercise during smog peaks", description: "Heavy breathing outdoors raises how much PM2.5 reaches the lungs.", source: { name: "Sample" }, url: "https://www.who.int/" },
+      { title: "Urban green corridors help lower PM2.5 near busy roads", description: "Tree-planting projects in southern cities show measurable air quality gains.", source: { name: "Sample" }, url: "https://cpcb.nic.in/" }
+    ];
+
+    function escapeHTML(s) {
+      return String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+
+    async function loadNews() {
+      const banner = document.getElementById("api-status-banner");
+      const loadingBox = document.getElementById("loading-box");
+      const container = document.getElementById("news-container");
+
+      if (!NEWS_API_URL) {
+        banner.innerHTML = `<div class="alert-info"><div><strong>Showing sample headlines.</strong>
+          <p>Set <code>NEWS_API_URL</code> in news.html to show live news.</p></div></div>`;
+        renderNewsCards(FALLBACK_NEWS);
+        loadingBox.style.display = "none";
+        container.style.display = "grid";
+        return;
+      }
+
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
+        const response = await fetch(NEWS_API_URL, { signal: controller.signal });
+        clearTimeout(timeoutId);
+        if (!response.ok) throw new Error(`News API error (HTTP ${response.status})`);
+
+        const data = await response.json();
+        const articles = data.articles || [];
+        if (articles.length === 0) throw new Error("No articles returned");
+        renderNewsCards(articles);
+      } catch (err) {
+        console.warn("News fetch error:", err);
+        banner.innerHTML = `<div class="alert-error"><div><strong>Could not load live news.</strong>
+          <p>${escapeHTML(err.message)}. Showing sample headlines instead.</p></div></div>`;
+        renderNewsCards(FALLBACK_NEWS);
+      } finally {
+        loadingBox.style.display = "none";
+        container.style.display = "grid";
+      }
+    }
+
+    function renderNewsCards(articles) {
+      const container = document.getElementById("news-container");
+      container.innerHTML = "";
+
+      articles.forEach(a => {
+        const title = escapeHTML(a.title || "Headline unavailable");
+        const desc = escapeHTML(a.description || "Open the story to read more.");
+        const source = escapeHTML((a.source && a.source.name) || "News");
+        const link = /^https?:\/\//.test(a.url || "") ? a.url : "#";
+
+        let dateStr = "";
+        if (a.publishedAt) {
+          const d = new Date(a.publishedAt);
+          if (!isNaN(d)) dateStr = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+        }
+
+        const card = document.createElement("article");
+        card.className = "news-card";
+        card.innerHTML = `
+          <div class="news-body">
+            <div class="news-meta"><span class="news-source">${source}</span><span>${dateStr}</span></div>
+            <h3 class="news-title">${title}</h3>
+            <p class="news-desc">${desc}</p>
+            <a href="${link}" target="_blank" rel="noopener noreferrer" class="btn-read">Read story</a>
+          </div>`;
+        container.appendChild(card);
+      });
+    }
+
+    document.addEventListener("DOMContentLoaded", loadNews);
+  </script>
+</body>
+</html>

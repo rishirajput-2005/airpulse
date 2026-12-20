@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Compare Cities | AirPulse India</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="index.html" class="brand"><span>AirPulse India</span><span class="brand-badge">Live</span></a>
+      <button class="hamburger" id="hamburger-btn" aria-label="Toggle navigation menu" aria-expanded="false">☰</button>
+      <ul class="nav-links" id="nav-menu">
+        <li><a href="index.html">Top 10</a></li>
+        <li><a href="compare.html" class="active">Compare</a></li>
+        <li><a href="map.html">Map</a></li>
+        <li><a href="news.html">News</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main class="main-wrapper">
+    <header class="page-header">
+      <h1 class="page-title">Compare two cities</h1>
+      <p class="page-subtitle">Pick any two cities to see their AQI, PM2.5 and PM10 side by side.</p>
+    </header>
+
+    <div id="error-container" style="display: none;"></div>
+
+    <div id="loading-box" class="loading-box">
+      <div class="spinner"></div>
+      <p>Loading air quality data…</p>
+    </div>
+
+    <div id="compare-content" style="display: none;">
+
+      <section class="card">
+        <div class="compare-selector-bar">
+          <div class="select-group">
+            <label for="city1-select">First city</label>
+            <select id="city1-select" class="custom-select" onchange="updateComparison()"></select>
+          </div>
+          <div class="select-group">
+            <label for="city2-select">Second city</label>
+            <select id="city2-select" class="custom-select" onchange="updateComparison()"></select>
+          </div>
+        </div>
+      </section>
+
+      <div id="verdict-banner" class="compare-verdict-banner"></div>
+
+      <div class="compare-cards-grid">
+        <div id="city1-card" class="city-compare-card">
+          <div id="city1-danger-tag" class="danger-tag">More polluted</div>
+          <div class="city-head"><h3 id="city1-name">City 1</h3><p id="city1-state"></p></div>
+          <div class="aqi-big-display"><span id="city1-aqi" class="aqi-number">--</span><span style="color: var(--text-muted);">AQI</span></div>
+          <div><span id="city1-badge" class="status-badge badge-na">--</span></div>
+          <div class="metric-row">
+            <div class="metric-box"><div class="metric-label">PM2.5</div><div class="metric-value"><span id="city1-pm25">--</span> <span class="metric-unit">µg/m³</span></div></div>
+            <div class="metric-box"><div class="metric-label">PM10</div><div class="metric-value"><span id="city1-pm10">--</span> <span class="metric-unit">µg/m³</span></div></div>
+          </div>
+          <div class="health-advice-box"><strong>Health advice</strong><p id="city1-advice" style="margin-top: 0.25rem;"></p></div>
+        </div>
+
+        <div id="city2-card" class="city-compare-card">
+          <div id="city2-danger-tag" class="danger-tag">More polluted</div>
+          <div class="city-head"><h3 id="city2-name">City 2</h3><p id="city2-state"></p></div>
+          <div class="aqi-big-display"><span id="city2-aqi" class="aqi-number">--</span><span style="color: var(--text-muted);">AQI</span></div>
+          <div><span id="city2-badge" class="status-badge badge-na">--</span></div>
+          <div class="metric-row">
+            <div class="metric-box"><div class="metric-label">PM2.5</div><div class="metric-value"><span id="city2-pm25">--</span> <span class="metric-unit">µg/m³</span></div></div>
+            <div class="metric-box"><div class="metric-label">PM10</div><div class="metric-value"><span id="city2-pm10">--</span> <span class="metric-unit">µg/m³</span></div></div>
+          </div>
+          <div class="health-advice-box"><strong>Health advice</strong><p id="city2-advice" style="margin-top: 0.25rem;"></p></div>
+        </div>
+      </div>
+
+      <section class="card">
+        <div class="card-title"><span>📊</span><span>AQI, PM2.5 and PM10</span></div>
+        <div style="position: relative; height: 340px; width: 100%;">
+          <canvas id="comparisonChart"></canvas>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-container">
+      <div class="footer-links">
+        <a href="index.html">Top 10</a>
+        <a href="compare.html">Compare</a>
+        <a href="map.html">Map</a>
+        <a href="news.html">News</a>
+      </div>
+      <p>Data source: Open-Meteo Air Quality API</p>
+      <p>© 2026 AirPulse India</p>
+    </div>
+  </footer>
+
+  <script src="cities.js"></script>
+  <script>
+    let allCitiesData = [];
+    let compareChartInstance = null;
+
+    async function initComparisonPage() {
+      const loadingBox = document.getElementById("loading-box");
+      const contentBox = document.getElementById("compare-content");
+      const errorBox = document.getElementById("error-container");
+
+      try {
+        const result = await fetchAllCitiesAQI();
+        allCitiesData = result.cities;
+        populateCitySelects();
+        document.getElementById("city1-select").value = "Delhi";
+        document.getElementById("city2-select").value = "Mumbai";
+        updateComparison();
+        loadingBox.style.display = "none";
+        contentBox.style.display = "block";
+      } catch (err) {
+        console.error(err);
+        loadingBox.style.display = "none";
+        errorBox.style.display = "block";
+        errorBox.innerHTML = `
+          <div class="alert-error"><div>
+            <strong>Could not load comparison data.</strong>
+            <p>${err.message || "Refresh the page to try again."}</p>
+          </div></div>`;
+      }
+    }
+
+    function populateCitySelects() {
+      const sorted = [...allCitiesData].sort((a, b) => a.name.localeCompare(b.name));
+      ["city1-select", "city2-select"].forEach(id => {
+        const sel = document.getElementById(id);
+        sel.innerHTML = "";
+        sorted.forEach(c => {
+          const opt = document.createElement("option");
+          opt.value = c.name;
+          opt.textContent = `${c.name} (${c.state}) - AQI: ${c.aqi !== null ? c.aqi : "N/A"}`;
+          sel.appendChild(opt);
+        });
+      });
+    }
+
+    function fillCard(n, c) {
+      const p = `city${n}-`;
+      document.getElementById(p + "name").textContent = c.name;
+      document.getElementById(p + "state").textContent = c.state;
+      const aqiEl = document.getElementById(p + "aqi");
+      aqiEl.textContent = c.aqi !== null ? c.aqi : "N/A";
+      aqiEl.style.color = c.color;
+      const badge = document.getElementById(p + "badge");
+      badge.className = `status-badge ${c.badgeClass}`;
+      badge.textContent = c.status;
+      document.getElementById(p + "pm25").textContent = c.pm2_5 !== null ? c.pm2_5 : "N/A";
+      document.getElementById(p + "pm10").textContent = c.pm10 !== null ? c.pm10 : "N/A";
+      document.getElementById(p + "advice").textContent = c.advice;
+    }
+
+    function updateComparison() {
+      const c1 = allCitiesData.find(c => c.name === document.getElementById("city1-select").value) || allCitiesData[0];
+      const c2 = allCitiesData.find(c => c.name === document.getElementById("city2-select").value) || allCitiesData[1];
+
+      fillCard(1, c1);
+      fillCard(2, c2);
+
+      const card1 = document.getElementById("city1-card");
+      const card2 = document.getElementById("city2-card");
+      const tag1 = document.getElementById("city1-danger-tag");
+      const tag2 = document.getElementById("city2-danger-tag");
+      const verdict = document.getElementById("verdict-banner");
+
+      card1.classList.remove("winner-polluted");
+      card2.classList.remove("winner-polluted");
+      tag1.style.display = "none";
+      tag2.style.display = "none";
+
+      const a1 = Number(c1.aqi) || 0;
+      const a2 = Number(c2.aqi) || 0;
+
+      if (a1 === a2) {
+        verdict.innerHTML = `<div><strong>Both cities have the same AQI (${a1}).</strong></div>`;
+      } else {
+        const worse = a1 > a2 ? c1 : c2;
+        const better = a1 > a2 ? c2 : c1;
+        const hi = Math.max(a1, a2), lo = Math.min(a1, a2);
+        const pct = lo > 0 ? Math.round(((hi - lo) / lo) * 100) : 100;
+        (a1 > a2 ? card1 : card2).classList.add("winner-polluted");
+        (a1 > a2 ? tag1 : tag2).style.display = "flex";
+        verdict.innerHTML = `
+          <div>
+            <strong>${worse.name} has worse air than ${better.name}.</strong>
+            <p style="font-size: 0.9rem; color: var(--text-muted);">AQI ${hi} vs ${lo}: ${hi - lo} points (${pct}%) higher.</p>
+          </div>`;
+      }
+
+      renderComparisonChart(c1, c2);
+    }
+
+    function renderComparisonChart(c1, c2) {
+      const ctx = document.getElementById("comparisonChart").getContext("2d");
+      if (compareChartInstance) compareChartInstance.destroy();
+
+      compareChartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: ["AQI", "PM2.5 (µg/m³)", "PM10 (µg/m³)"],
+          datasets: [
+            { label: c1.name, data: [c1.aqi || 0, c1.pm2_5 || 0, c1.pm10 || 0], backgroundColor: "#1a1a1a", borderRadius: 3 },
+            { label: c2.name, data: [c2.aqi || 0, c2.pm2_5 || 0, c2.pm10 || 0], backgroundColor: "#0f5c4d", borderRadius: 3 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "top" } },
+          scales: {
+            y: { beginAtZero: true, grid: { color: "#eeeeea" } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    document.addEventListener("DOMContentLoaded", initComparisonPage);
+  </script>
+</body>
+</html>

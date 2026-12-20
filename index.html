@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Top 10 Polluted Cities | AirPulse India</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="index.html" class="brand"><span>AirPulse India</span><span class="brand-badge">Live</span></a>
+      <button class="hamburger" id="hamburger-btn" aria-label="Toggle navigation menu" aria-expanded="false">☰</button>
+      <ul class="nav-links" id="nav-menu">
+        <li><a href="index.html" class="active">Top 10</a></li>
+        <li><a href="compare.html">Compare</a></li>
+        <li><a href="map.html">Map</a></li>
+        <li><a href="news.html">News</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main class="main-wrapper">
+    <header class="page-header">
+      <h1 class="page-title">Most polluted cities in India</h1>
+      <p class="page-subtitle">Ranked by current AQI across 40 monitored cities.</p>
+      <div class="header-actions">
+        <div class="last-update-text">Last updated: <strong id="update-timestamp">Loading…</strong></div>
+        <button id="refresh-btn" class="btn-refresh" onclick="loadDashboardData(true)">Refresh</button>
+      </div>
+    </header>
+
+    <div id="error-container" style="display: none;"></div>
+
+    <div id="loading-box" class="loading-box">
+      <div class="spinner"></div>
+      <p>Loading air quality data…</p>
+    </div>
+
+    <div id="dashboard-content" style="display: none;">
+      <section class="card">
+        <div class="card-title"><span>📊</span><span>AQI of the top 10 cities</span></div>
+        <div style="position: relative; height: 380px; width: 100%;">
+          <canvas id="topAqiChart"></canvas>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title"><span>📋</span><span>Rankings</span></div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Rank</th><th>City</th><th>State</th><th>AQI</th><th>Status</th><th>PM2.5 (µg/m³)</th><th>PM10 (µg/m³)</th>
+              </tr>
+            </thead>
+            <tbody id="top-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title"><span>ℹ️</span><span>AQI scale</span></div>
+        <div class="aqi-scale-grid">
+          <div class="scale-card" style="border-left-color: var(--aqi-good);"><strong>0–50 Good</strong><span>Little or no health risk.</span></div>
+          <div class="scale-card" style="border-left-color: var(--aqi-satisfactory);"><strong>51–100 Moderate</strong><span>Minor risk for sensitive people.</span></div>
+          <div class="scale-card" style="border-left-color: var(--aqi-moderate);"><strong>101–150 Sensitive groups</strong><span>Children, elderly and people with lung or heart conditions should take care.</span></div>
+          <div class="scale-card" style="border-left-color: var(--aqi-poor);"><strong>151–200 Unhealthy</strong><span>Wear an N95 mask outdoors.</span></div>
+          <div class="scale-card" style="border-left-color: var(--aqi-very-poor);"><strong>201–300 Very unhealthy</strong><span>Avoid outdoor physical activity.</span></div>
+          <div class="scale-card" style="border-left-color: var(--aqi-severe);"><strong>300+ Hazardous</strong><span>Stay indoors with windows closed.</span></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-container">
+      <div class="footer-links">
+        <a href="index.html">Top 10</a>
+        <a href="compare.html">Compare</a>
+        <a href="map.html">Map</a>
+        <a href="news.html">News</a>
+      </div>
+      <p>Data source: Open-Meteo Air Quality API</p>
+      <p>© 2026 AirPulse India</p>
+    </div>
+  </footer>
+
+  <script src="cities.js"></script>
+  <script>
+    let aqiChartInstance = null;
+
+    async function loadDashboardData(forceRefresh = false) {
+      const loadingBox = document.getElementById("loading-box");
+      const contentBox = document.getElementById("dashboard-content");
+      const errorBox = document.getElementById("error-container");
+      const updateTimestamp = document.getElementById("update-timestamp");
+      const refreshBtn = document.getElementById("refresh-btn");
+
+      loadingBox.style.display = "flex";
+      contentBox.style.display = "none";
+      errorBox.style.display = "none";
+      refreshBtn.disabled = true;
+
+      try {
+        const result = await fetchAllCitiesAQI(forceRefresh);
+        const valid = result.cities.filter(c => c.aqi !== null && !isNaN(c.aqi));
+        valid.sort((a, b) => b.aqi - a.aqi);
+        const top10 = valid.slice(0, 10);
+
+        if (top10.length === 0) throw new Error("No valid city data received. Try again shortly.");
+
+        renderTable(top10);
+        renderChart(top10);
+        updateTimestamp.textContent = result.lastUpdated + (result.fromCache ? " (cached)" : "");
+
+        loadingBox.style.display = "none";
+        contentBox.style.display = "block";
+      } catch (err) {
+        console.error(err);
+        loadingBox.style.display = "none";
+        errorBox.style.display = "block";
+        errorBox.innerHTML = `
+          <div class="alert-error">
+            <div>
+              <strong>Could not load air quality data.</strong>
+              <p>${err.message || "Check your connection and try again."}</p>
+              <button onclick="loadDashboardData(true)" class="btn-refresh" style="margin-top: 0.6rem;">Try again</button>
+            </div>
+          </div>`;
+      } finally {
+        refreshBtn.disabled = false;
+      }
+    }
+
+    function renderTable(top10) {
+      const tbody = document.getElementById("top-table-body");
+      tbody.innerHTML = "";
+      top10.forEach((city, i) => {
+        const rank = i + 1;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><span class="rank-pill rank-${rank}">${rank}</span></td>
+          <td><strong>${city.name}</strong></td>
+          <td style="color: var(--text-muted);">${city.state}</td>
+          <td><span style="font-size: 1.1rem; font-weight: 800; color: ${city.color};">${city.aqi}</span></td>
+          <td><span class="status-badge ${city.badgeClass}">${city.status}</span></td>
+          <td>${city.pm2_5 !== null ? city.pm2_5 : "N/A"}</td>
+          <td>${city.pm10 !== null ? city.pm10 : "N/A"}</td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderChart(top10) {
+      const ctx = document.getElementById("topAqiChart").getContext("2d");
+      if (aqiChartInstance) aqiChartInstance.destroy();
+
+      aqiChartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: top10.map(c => `${c.name} (${c.state})`),
+          datasets: [{ label: "AQI", data: top10.map(c => c.aqi), backgroundColor: top10.map(c => c.color), borderRadius: 3 }]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => {
+                  const c = top10[ctx.dataIndex];
+                  return [` AQI: ${c.aqi}`, ` ${c.status}`, ` PM2.5: ${c.pm2_5 ?? "N/A"} µg/m³`, ` PM10: ${c.pm10 ?? "N/A"} µg/m³`];
+                }
+              }
+            }
+          },
+          scales: {
+            x: { beginAtZero: true, grid: { color: "#eeeeea" }, title: { display: true, text: "AQI" } },
+            y: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    document.addEventListener("DOMContentLoaded", () => loadDashboardData());
+  </script>
+</body>
+</html>
